@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "open-price-tracker"
+version = "0.1.0"
+description = "Open-source online store price comparator and historical lowest-price tracker"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Rui Ferreira", email = "rcsf2027@gmail.com" }]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+open-price-tracker = "open_price_tracker.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
