@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 
+from .alerts import AlertEvaluator, AlertRule, WebhookNotifier
+from .dashboard import serve_dashboard
 from .storage import PriceStorage
 from .tracker import PriceTracker
 
@@ -61,6 +63,17 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp.add_argument("--sku", required=True)
     p_cmp.add_argument("--days", type=int, default=30)
 
+    p_alert = sub.add_parser("check-alerts", help="Check target-price or percentage-drop alerts")
+    p_alert.add_argument("--sku", required=True)
+    p_alert.add_argument("--target-price", type=float, default=None)
+    p_alert.add_argument("--min-drop-percent", type=float, default=None)
+    p_alert.add_argument("--days", type=int, default=30)
+    p_alert.add_argument("--webhook", default=None, help="Optional webhook URL for JSON alert delivery")
+
+    p_serve = sub.add_parser("serve", help="Start the local web dashboard")
+    p_serve.add_argument("--host", default="127.0.0.1")
+    p_serve.add_argument("--port", type=int, default=8000)
+
     sub.add_parser("demo", help="Run an in-memory demonstration")
 
     args = parser.parse_args(argv)
@@ -104,6 +117,25 @@ def main(argv: list[str] | None = None) -> int:
             )
         elif args.command == "compare":
             _print_report(tracker, args.sku, args.days)
+        elif args.command == "check-alerts":
+            report = tracker.compare(args.sku, days=args.days)
+            history = storage.get_price_history(args.sku, days=args.days)
+            evaluator = AlertEvaluator()
+            rule = AlertRule(
+                sku=args.sku,
+                target_price=args.target_price,
+                min_drop_percent=args.min_drop_percent,
+            )
+            alerts = evaluator.evaluate(report, rule, previous_records=history)
+            if not alerts:
+                print(f"No alerts triggered for {args.sku}.")
+            for alert in alerts:
+                print(f"[ALERT] {alert.product_name} ({alert.store}): {alert.reason}")
+                if args.webhook:
+                    status = WebhookNotifier(args.webhook).send(alert)
+                    print(f"  -> Webhook delivered (HTTP {status})")
+        elif args.command == "serve":
+            serve_dashboard(tracker, host=args.host, port=args.port)
     finally:
         storage.close()
     return 0

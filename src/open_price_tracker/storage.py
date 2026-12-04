@@ -63,6 +63,14 @@ class PriceStorage:
             return None
         return Product(sku=row["sku"], name=row["name"], category=row["category"])
 
+    def list_products(self) -> list[Product]:
+        rows = self._conn.execute(
+            "SELECT sku, name, category FROM products ORDER BY name ASC"
+        ).fetchall()
+        return [
+            Product(sku=r["sku"], name=r["name"], category=r["category"]) for r in rows
+        ]
+
     def add_price_record(self, record: PriceRecord) -> None:
         ts = record.recorded_at.astimezone(timezone.utc).isoformat()
         self._conn.execute(
