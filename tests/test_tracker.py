@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from open_price_tracker.adapters import JsonFeedAdapter
+from open_price_tracker.alerts import AlertEvaluator, AlertRule
+from open_price_tracker.dashboard import render_dashboard_html
 from open_price_tracker.storage import PriceStorage
 from open_price_tracker.tracker import PriceTracker
 
@@ -77,6 +79,39 @@ class PriceTrackerTests(unittest.TestCase):
         report = self.tracker.compare("sku-3", days=7, now=self.now)
         self.assertEqual(len(report.latest_by_store), 1)
         self.assertEqual(report.latest_by_store[0].store, "FeedStore")
+
+    def test_alert_evaluator_triggers_target_and_drop(self) -> None:
+        self.tracker.register_product("sku-4", "4K Monitor")
+        self.tracker.record_price(
+            "sku-4", "StoreA", 400.00, "EUR", "https://a.example", self.now - timedelta(days=5)
+        )
+        self.tracker.record_price(
+            "sku-4", "StoreB", 300.00, "EUR", "https://b.example", self.now
+        )
+        report = self.tracker.compare("sku-4", days=30, now=self.now)
+        history = self.storage.get_price_history("sku-4", days=30, now=self.now)
+        alerts = AlertEvaluator().evaluate(
+            report,
+            AlertRule(sku="sku-4", target_price=320.00, min_drop_percent=20.0),
+            previous_records=history,
+        )
+        self.assertEqual(len(alerts), 2)
+        self.assertTrue(any("reached target" in a.reason for a in alerts))
+        self.assertTrue(any("dropped 25.0%" in a.reason for a in alerts))
+
+    def test_dashboard_renders_html_and_svg_chart(self) -> None:
+        self.tracker.register_product("sku-5", "Gaming Laptop")
+        self.tracker.record_price(
+            "sku-5", "ShopOne", 1199.00, "EUR", "https://one.example", self.now - timedelta(days=3)
+        )
+        self.tracker.record_price(
+            "sku-5", "ShopTwo", 1099.00, "EUR", "https://two.example", self.now
+        )
+        page = render_dashboard_html(self.tracker, days=30)
+        self.assertIn("Gaming Laptop", page)
+        self.assertIn("ShopTwo", page)
+        self.assertIn("Cheapest", page)
+        self.assertIn("<svg", page)
 
 
 if __name__ == "__main__":
